@@ -6,6 +6,7 @@
 - [ ] 0.2 Remove wallet-wide close from strategy CLI and CI (Borduas-Holdings/strategy#18)
 - [ ] 0.3 Make the inference-benchmark sweep report-only and remove the key from argv (Digital-Frontier-LDA/inference-benchmark#169)
 - [ ] 0.4 Disable the console-air wallet-wide close script (tracked in this repository)
+- [ ] 0.5 Stop the latitude-api-adapter reaper (`scripts/reap_akash_deployments.py`) from closing active deployments outside its local allowlist; make it report-only until it uses exact authority
 
 ## 1. Survey and contract
 
@@ -15,24 +16,47 @@
 - [ ] 1.4 Publish shared negative conformance vectors for every scenario in this change
 - [ ] 1.5 Write ADRs 0002 to 0009, one per safety rule
 
+## 1a. Fail-first tests (one per SHALL requirement, each written first and shown failing)
+
+- [ ] 1a.1 `test_authority_rejects_foreign_project_chain_wallet_and_never_falls_back`
+- [ ] 1a.2 `test_claim_one_shot_create_and_lease_tickets`
+- [ ] 1a.3 `test_ambiguous_mutation_stays_pending_without_retry`
+- [ ] 1a.4 `test_lease_binds_exact_bid_and_auto_lease_is_observably_off`
+- [ ] 1a.5 `test_close_requires_exact_fresh_authority_and_sends_once`
+- [ ] 1a.6 `test_protected_set_is_non_overridable`
+- [ ] 1a.7 `test_closure_proof_requires_three_independent_finalized_sources`
+- [ ] 1a.8 `test_write_key_never_leaves_the_writer`
+- [ ] 1a.9 `test_read_tooling_is_pinned_keyless_and_cap_aware`
+- [ ] 1a.10 `test_first_paid_write_requires_verified_cap_permissions_and_binding`
+- [ ] 1a.11 `test_runtime_limits_apply_only_where_approved`
+- [ ] 1a.12 `test_update_requires_exact_authority_and_sends_once`
+- [ ] 1a.13 `test_lease_access_credential_is_exact_scoped`
+- [ ] 1a.14 `test_deposit_and_top_up_are_writer_only_and_capped`
+
 ## 2. Lifecycle authorization (`akash-lifecycle-authorization`)
 
 - [ ] 2.1 `ProjectScope` binding project UUID, chain and wallet
 - [ ] 2.2 Durable one-shot create and lease tickets with fence and deadline
 - [ ] 2.3 Typed outcomes with `PENDING` and an independent drain with alerting
-- [ ] 2.4 Exact bid binding and approved price limit with auto-lease disabled
+- [ ] 2.4 Exact bid ID binding (including BSEQ), approved price limit and vetted-provider allowlist, with auto-lease observably disabled
 
 ## 3. Closure proof (`akash-closure-proof`)
 
 - [ ] 3.1 `CloseAuthority` from attributed create or signed exact retirement grant
-- [ ] 3.2 Mandatory protected set, rechecked at dispatch
+- [ ] 3.2 Mandatory, non-overridable protected set (defaults plus `flynn-*`/`fleet-*` families), rechecked at dispatch and at create-bind
 - [ ] 3.3 `ClosureProof` from two independent finalized LCDs and one independent finalized RPC
 
 ## 4. Writer custody and spend controls
 
 - [ ] 4.1 Credential and egress isolation for the trusted writer (df-cicd)
 - [ ] 4.2 Verified server-enforced spend cap before first paid write
-- [ ] 4.3 Short-workload runtime limits only where approved; none for production or long-lived pools
+- [ ] 4.3 Short-workload runtime limits only where approved, with a `dry_run` enforcer; none for production or long-lived pools
+
+## 4a. Privileged surfaces (`akash-privileged-surfaces`)
+
+- [ ] 4a.1 In-place deployment update under exact close authority, sent once
+- [ ] 4a.2 JWT and certificate issuance scoped to the exact owned lease
+- [ ] 4a.3 Deposits and `autoTopUp` writer-only and within the verified cap
 
 ## 5. Qualification
 
@@ -45,3 +69,9 @@
 - [ ] 6.1 Migrate Python writers (wave 2)
 - [ ] 6.2 Migrate TypeScript writers as needed and remaining readers (wave 3)
 - [ ] 6.3 Retire legacy write credentials, bulk-close commands and deprecated Console deposit calls
+- [ ] 6.4 Retire or move behind exact authority every shared-wallet sweeper and closer found in the inventory:
+  - [ ] just-akash: `cleanup_stale.py`, `bulk_close.py`
+  - [ ] Blazing-Back: `cleanup-stale-akash.yml`, `cleanup-unlinked-akash.yml`, `akash_sweep_stale_runner.py`, `admin/mass_operations.py`
+  - [ ] blazing: `close_pools_*.py`, `akash-stale-sweep.sh`
+  - [ ] gh-akash-action: `close-deployment.ts`
+  - [ ] DePIN-LiveAutobidder: `reap_orphans`

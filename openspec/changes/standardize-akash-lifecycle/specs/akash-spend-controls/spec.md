@@ -3,14 +3,30 @@
 ## ADDED Requirements
 
 ### Requirement: Verified spend cap before first paid write
-The writer SHALL verify deployed project write permissions, wallet binding and a server-enforced spend cap before the first paid write. Console funding and a caller-supplied deposit SHALL NOT establish the cap.
+The writer SHALL verify deployed project write permissions, wallet binding, a non-trial account and a server-enforced spend cap before the first paid write. Console funding, a caller-supplied deposit or a raw `deploy_credit` value alone SHALL NOT establish the cap.
+
+**Fail-first test:** `test_first_paid_write_requires_verified_cap_permissions_and_binding`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Auto-funding with no verified cap
 - **WHEN** a create is submitted for a project whose server-enforced spend cap has not been verified
 - **THEN** the writer sends no create
 
+#### Scenario: Permissions or wallet binding not verified
+- **WHEN** the deployed project's write permissions or wallet binding do not match the declared configuration
+- **THEN** the writer sends no create
+
+#### Scenario: Caller deposit or deploy credit only
+- **WHEN** the only evidence of a cap is a caller-supplied deposit or a `deploy_credit` value
+- **THEN** the writer sends no create
+
+#### Scenario: Trial account
+- **WHEN** the Console account is a trial account subject to trial auto-close
+- **THEN** the writer sends no create
+
 ### Requirement: Runtime limits only where approved
-The writer SHALL apply short-workload runtime limits only to workloads approved for them, SHALL verify each such limit separately, and SHALL retain the independent exact drain, including for unleased creates. Production and long-lived pools SHALL receive no short-workload runtime default.
+The writer SHALL apply short-workload runtime limits only to workloads approved for them, SHALL verify each such limit separately (the enforcer SHALL support a `dry_run` that reports what it would close without closing), and SHALL retain the independent exact drain, including for unleased creates. Production and long-lived pools SHALL receive no short-workload runtime default.
+
+**Fail-first test:** `test_runtime_limits_apply_only_where_approved`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Long-lived workload
 - **WHEN** a create is submitted for a production or long-lived pool
@@ -19,3 +35,11 @@ The writer SHALL apply short-workload runtime limits only to workloads approved 
 #### Scenario: Unleased create
 - **WHEN** a create succeeds but no lease is ever made
 - **THEN** the independent drain still tracks the deployment until its exact closure is proven
+
+#### Scenario: Enforcer dry run
+- **WHEN** the runtime-limit enforcer runs with `dry_run`
+- **THEN** it reports the deployments it would close and sends zero DELETEs
+
+#### Scenario: Unapproved limit
+- **WHEN** a caller requests a runtime limit for a workload not approved for one
+- **THEN** the writer rejects the request and sends nothing

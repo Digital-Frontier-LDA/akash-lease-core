@@ -3,7 +3,9 @@
 ## ADDED Requirements
 
 ### Requirement: Exact retirement authority
-The writer SHALL close a deployment only with the attributed original create or an explicitly signed exact retirement grant for the chain, project, owner and DSEQ, and SHALL recheck fresh authority at dispatch. Bulk, close-all or pattern matches SHALL grant no authority.
+The writer SHALL close a deployment only with the attributed original create or an explicitly signed exact retirement grant for the chain, project, owner and DSEQ, and SHALL recheck fresh authority at dispatch. Because the Console close (`DELETE /v1/deployments/{dseq}`) is keyed by DSEQ only, the writer SHALL verify the key's bound project UUID and resolved wallet against the deployment owner before sending. Bulk, close-all or pattern matches SHALL grant no authority. A close DELETE SHALL be sent at most once and SHALL NOT be retried on 429 or 5xx.
+
+**Fail-first test:** `test_close_requires_exact_fresh_authority_and_sends_once`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Pattern match without grant
 - **WHEN** a caller requests close of deployments matching a name or label pattern
@@ -14,20 +16,68 @@ The writer SHALL close a deployment only with the attributed original create or 
 - **WHEN** a close is requested for a DSEQ whose lease is owned by another project or owner
 - **THEN** zero DELETEs are sent
 
+#### Scenario: Close without authority on an owned DSEQ
+- **WHEN** a caller requests close of a DSEQ owned by the bound wallet with no attributed create and no exact grant
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Stale or revoked authority
+- **WHEN** the grant or attribution was valid at request time but is revoked, superseded or expired at dispatch
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Unleased foreign-project DSEQ
+- **WHEN** a close targets an unleased deployment created by another project on the same wallet
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Wrong project or wallet behind a DSEQ-only delete
+- **WHEN** the key's bound project UUID or resolved wallet does not match the deployment's owner
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Close returns 429 or 5xx
+- **WHEN** an authorized close DELETE returns 429 or 5xx
+- **THEN** zero DELETE retries are sent and the close outcome is `PENDING` until proof
+
 ### Requirement: Mandatory protected set
-The writer SHALL apply a mandatory protected set to every close and SHALL refuse any close that reaches a protected deployment, whatever authority the caller presents.
+The writer SHALL apply a mandatory protected set to every close: the union of the built-in default protected DSEQs, the protected deployment families (including `flynn-*` and `fleet-*`) and any caller-supplied additions. A caller SHALL be able to add to the set but never remove from it, and an empty or missing caller set SHALL fail closed to the defaults. The writer SHALL refuse any close that reaches a protected deployment, whatever authority the caller presents, and SHALL refuse to bind a create to a protected DSEQ.
+
+**Fail-first test:** `test_protected_set_is_non_overridable`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Protected deployment
 - **WHEN** a close with a valid exact grant targets a protected DSEQ
 - **THEN** zero DELETEs are sent and the refusal is recorded
 
+#### Scenario: Empty caller override
+- **WHEN** a caller passes an empty protected set and targets a default-protected DSEQ
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Protected family
+- **WHEN** a close targets a deployment in the `flynn-*` or `fleet-*` family without a grant naming it exactly
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Protected DSEQ at create-bind
+- **WHEN** a create ticket would bind to a protected DSEQ
+- **THEN** the writer refuses the binding and sends nothing
+
 ### Requirement: Three-source closure proof
-Closure SHALL be counted only when two independent finalized LCDs and one independent finalized RPC agree on the exact deployment, groups, leases and escrow being closed. Console acknowledgement, a 404, truncated pagination or an unread source SHALL NOT establish closure.
+Closure SHALL be counted only when two independent finalized LCDs and one independent finalized RPC agree on the exact deployment, groups, leases and escrow being closed. Independent SHALL mean distinct hosts with distinct `default_node_id` values on the expected `chain_id`, each reading at an echoed height H greater than the deployment's last create height, with an exact `(owner, dseq)` lookup of both active and closed state. Escrow SHALL read `closed` in Akash `escrow/v1`. Console acknowledgement, a 404, truncated pagination or an unread source SHALL NOT establish closure.
+
+**Fail-first test:** `test_closure_proof_requires_three_independent_finalized_sources`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Sources disagree or are incomplete
 - **WHEN** any source returns 404, disagrees with the others, is stale, or a scan is truncated by a page or row cap
 - **THEN** the proof is `UNRESOLVED`, never `CLEAN`
 
+#### Scenario: Sources not independent
+- **WHEN** two sources share a host or report the same `default_node_id`, or a source reports a different `chain_id`
+- **THEN** the proof is `UNRESOLVED`
+
+#### Scenario: Height not past the create
+- **WHEN** a source's echoed height is not greater than the deployment's last create height
+- **THEN** the proof is `UNRESOLVED`
+
+#### Scenario: Escrow not closed
+- **WHEN** deployment and leases read closed but `escrow/v1` does not report the account `closed`
+- **THEN** the proof is `UNRESOLVED`
+
 #### Scenario: All three sources agree
-- **WHEN** two independent finalized LCDs and one independent finalized RPC report the exact deployment, groups and leases closed and escrow settled
+- **WHEN** two independent finalized LCDs and one independent finalized RPC report the exact deployment, groups and leases closed and `escrow/v1` reports `closed`
 - **THEN** the proof is `CLEAN`
