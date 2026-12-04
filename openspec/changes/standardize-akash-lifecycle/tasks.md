@@ -39,6 +39,12 @@
 - [ ] 1a.19 `test_close_update_deposit_send_once_across_callers_and_restart`
 - [ ] 1a.20 `test_issued_credential_cannot_reach_other_leases_or_operations`
 - [ ] 1a.21 `test_paid_write_requires_live_verified_enforcement`
+- [ ] 1a.22 `test_no_console_server_close_outside_the_writer`
+- [ ] 1a.23 `test_every_paid_write_rechecks_project_wallet_and_non_trial`
+- [ ] 1a.24 `test_auto_top_up_setting_sends_once_with_read_back`
+- [ ] 1a.25 `test_wallet_probe_mints_no_shell_jwt`
+
+Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-ticket SDL token and `pre_send_height` as its on-chain observable.
 
 ## 2. Lifecycle authorization (`akash-lifecycle-authorization`)
 
@@ -46,6 +52,7 @@
 - [ ] 2.2 Durable one-shot create and lease tickets with fence and deadline
 - [ ] 2.3 Typed outcomes with `PENDING` and an independent drain with alerting
 - [ ] 2.4 Exact bid ID binding (including BSEQ), approved price limit and vetted-provider allowlist, with auto-lease observably disabled
+- [ ] 2.5 Per-ticket SDL token and `pre_send_height` recorded before every create; attribution only by token on a finalized create above that height
 
 ## 3. Closure proof (`akash-closure-proof`)
 
@@ -64,6 +71,11 @@
 - [ ] 4a.1 In-place deployment update under exact close authority, sent once
 - [ ] 4a.2 JWT and certificate issuance scoped to the exact owned lease
 - [ ] 4a.3 Deposits and `autoTopUp` writer-only and within the verified cap
+- [ ] 4a.4 `POST /v1/certificates` writer-only and exact-scoped
+- [ ] 4a.5 Standalone `autoTopUp` (`/v2/deployment-settings`) under a one-send claim with boolean read-back
+- [ ] 4a.6 Wallet probes (for example `just_akash/api.py` `account_address`) use reads and mint no `shell` JWT
+- [ ] 4a.7 Recheck `(project_uuid, wallet, non_trial)` on every paid write
+- [ ] 4a.8 Disable or exclude the bound wallets from Console's `cleanup-stale-deployments`; make the Digital-Frontier-LDA and Borduas-Holdings Akash-Console instances refuse unbound-key `DELETE /v1/deployments/{dseq}`
 
 ## 5. Qualification
 
@@ -77,8 +89,14 @@
 - [ ] 6.2 Migrate TypeScript writers as needed and remaining readers (wave 3)
 - [ ] 6.3 Retire legacy write credentials, bulk-close commands and deprecated Console deposit calls
 - [ ] 6.4 Retire or move behind exact authority every shared-wallet sweeper and closer found in the inventory:
-  - [ ] just-akash: `cleanup_stale.py`, `bulk_close.py`
+  - [ ] just-akash: `cleanup_stale.py`, `bulk_close.py`, `close_orphans.py` (shared-wallet DELETE with no project, protected-set or grant check)
   - [ ] Blazing-Back: `cleanup-stale-akash.yml`, `cleanup-unlinked-akash.yml`, `akash_sweep_stale_runner.py`, `admin/mass_operations.py`
   - [ ] blazing: `close_pools_*.py`, `akash-stale-sweep.sh`
   - [ ] gh-akash-action: `close-deployment.ts`
   - [ ] DePIN-LiveAutobidder: `reap_orphans`
+  - [ ] akash-github-runner: `reusable-akash-escrow-reaper.yml`
+  - [ ] inference-benchmark: `run_quant_sweep_gemma4_no_think.sh`
+- [ ] 6.5 Migrate or retire shell, YAML and prototype writers, which 6.1 and 6.2 (Python and TypeScript) do not cover:
+  - [ ] Blazing-Back: `deploy_akash_consul.sh`, `test_deploy_manual.sh`
+  - [ ] Flynn: `research/frontier/*.sh`
+  - [ ] DePin-Autobidder: `proto/test_akash_api.py` (includes `POST /v1/certificates`)

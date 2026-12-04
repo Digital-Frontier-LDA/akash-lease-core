@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Exact retirement authority
-The writer SHALL close a deployment only with the attributed original create or an explicitly signed exact retirement grant for the chain, project, owner and DSEQ, and SHALL recheck fresh authority at dispatch. Because the Console close (`DELETE /v1/deployments/{dseq}`) is keyed by DSEQ only, the writer SHALL verify the key's bound project UUID and resolved wallet against the deployment owner before sending. Bulk, close-all or pattern matches SHALL grant no authority. A close DELETE SHALL be sent at most once and SHALL NOT be retried on 429 or 5xx.
+The writer SHALL close a deployment only with the attributed original create or an explicitly signed exact retirement grant for the chain, project, owner and DSEQ, and SHALL recheck fresh authority at dispatch. Because the Console close (`DELETE /v1/deployments/{dseq}`) is keyed by DSEQ only, the writer SHALL verify the key's bound project UUID and resolved wallet against the deployment owner before sending. Bulk, close-all or pattern matches SHALL grant no authority. A close DELETE SHALL be sent at most once and SHALL NOT be retried on 429, 5xx or any other non-2xx response (including 400, 404, 408 and 422) unless authoritative evidence shows nothing was broadcast.
 
 **Fail-first test:** `test_close_requires_exact_fresh_authority_and_sends_once`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -32,8 +32,8 @@ The writer SHALL close a deployment only with the attributed original create or 
 - **WHEN** the key's bound project UUID or resolved wallet does not match the deployment's owner
 - **THEN** zero DELETEs are sent
 
-#### Scenario: Close returns 429 or 5xx
-- **WHEN** an authorized close DELETE returns 429 or 5xx
+#### Scenario: Close returns 429, 5xx or a post-commit 4xx
+- **WHEN** an authorized close DELETE returns 429, 5xx, 400, 404, 408 or 422
 - **THEN** zero DELETE retries are sent and the close outcome is `PENDING` until proof
 
 ### Requirement: Mandatory protected set
@@ -115,3 +115,20 @@ No retirement grant or attributed create SHALL override the protected set. The w
 #### Scenario: No common finalized height
 - **WHEN** the sources' reads are not all at one common finalized height
 - **THEN** the proof is `UNRESOLVED`
+
+### Requirement: No server-side close outside the writer
+No Console service SHALL close a managed deployment outside the writer. Before the first paid create the writer SHALL verify that Console's `cleanup-stale-deployments` job (`StaleManagedDeploymentsCleanerService`, which closes unleased deployments older than about 10 minutes across all managed wallets, trial or not) is disabled for, or excludes, the bound wallet. Console instances operated by Digital-Frontier-LDA or Borduas-Holdings SHALL refuse `DELETE /v1/deployments/{dseq}` from a key that is not bound to the deployment's project and wallet.
+
+**Fail-first test:** `test_no_console_server_close_outside_the_writer`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Stale cleaner covers the wallet
+- **WHEN** the pre-flight check finds `cleanup-stale-deployments` enabled for the bound non-trial wallet
+- **THEN** the writer sends no create
+
+#### Scenario: Unleased deployment waits past the cleaner window
+- **WHEN** a create stays unleased for longer than the cleaner's age threshold
+- **THEN** no close reaches it except an exact close sent by the writer
+
+#### Scenario: Unbound key on a self-hosted Console
+- **WHEN** a self-hosted Console receives `DELETE /v1/deployments/{dseq}` from a key not bound to that deployment's project and wallet
+- **THEN** it refuses and nothing is broadcast

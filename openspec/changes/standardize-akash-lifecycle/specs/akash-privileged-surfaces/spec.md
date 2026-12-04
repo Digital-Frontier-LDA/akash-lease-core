@@ -16,11 +16,11 @@ An in-place update (`PUT /v1/deployments/{dseq}`, `MsgUpdateDeployment`) SHALL b
 - **THEN** zero PUTs are sent
 
 #### Scenario: Ambiguous update response
-- **WHEN** an update PUT returns 429, 5xx or no response
+- **WHEN** an update PUT returns 429, 5xx, 400, 404, 408, 422 or no response
 - **THEN** zero retries are sent and the outcome is `PENDING`
 
 ### Requirement: Lease access credentials are exact-scoped
-Issuing provider access credentials (`POST /v1/create-jwt-token`, `MsgCreateCertificate`) SHALL be done only by the trusted writer, SHALL be scoped to the exact owned lease (owner, DSEQ, GSEQ, OSEQ, provider), and SHALL NOT grant `lease-shell` or `send-manifest` access to other leases on the wallet.
+Issuing provider access credentials (`POST /v1/create-jwt-token`, `POST /v1/certificates`, `MsgCreateCertificate`) SHALL be done only by the trusted writer, SHALL be scoped to the exact owned lease (owner, DSEQ, GSEQ, OSEQ, provider), and SHALL NOT grant `lease-shell` or `send-manifest` access to other leases on the wallet.
 
 **Fail-first test:** `test_lease_access_credential_is_exact_scoped`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -32,12 +32,16 @@ Issuing provider access credentials (`POST /v1/create-jwt-token`, `MsgCreateCert
 - **WHEN** a credential request has no exact lease scope
 - **THEN** none is issued
 
+#### Scenario: Certificate created outside the writer
+- **WHEN** a caller or prototype script calls `POST /v1/certificates` directly
+- **THEN** it has no credential to do so and no certificate is created
+
 #### Scenario: Caller outside the writer
 - **WHEN** PR code, ordinary CI or an SDK caller tries to create a JWT or certificate directly
 - **THEN** it has no credential to do so and nothing is issued
 
 ### Requirement: Deposits and top-up are writer-only and capped
-Deposits (`POST /v1/deposit-deployment`) and automatic top-up (`autoTopUp`) SHALL be performed only by the trusted writer, only for an attributed deployment, within the verified spend cap, at most once per ticket and with no retry on an ambiguous response.
+Deposits (`POST /v1/deposit-deployment`) and automatic top-up (`autoTopUp` on create, and standalone through `POST`/`PATCH /v2/deployment-settings`) SHALL be performed only by the trusted writer, only for an attributed deployment, within the verified spend cap, at most once per ticket and with no retry on an ambiguous response.
 
 **Fail-first test:** `test_deposit_and_top_up_are_writer_only_and_capped`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -50,11 +54,11 @@ Deposits (`POST /v1/deposit-deployment`) and automatic top-up (`autoTopUp`) SHAL
 - **THEN** the writer rejects the request and sends nothing
 
 #### Scenario: Ambiguous deposit response
-- **WHEN** a deposit returns 429, 5xx or no response
+- **WHEN** a deposit returns 429, 5xx, 400, 404, 408, 422 or no response
 - **THEN** zero retries are sent and the outcome is `PENDING`
 
 ### Requirement: Durable one-send claim for close, update and deposit
-Close, in-place update and deposit SHALL each use a durable one-send claim, like create and lease, so that concurrent requests and a restart send at most one request for the same operation. Tests SHALL inject commit-then-lost-reply and resubmit through the public entry point, not only check the HTTP retry loop.
+Close, in-place update, deposit and a standalone `autoTopUp` setting change SHALL each use a durable one-send claim, like create and lease, so that concurrent requests and a restart send at most one request for the same operation. Tests SHALL inject commit-then-lost-reply and resubmit through the public entry point, not only check the HTTP retry loop.
 
 **Fail-first test:** `test_close_update_deposit_send_once_across_callers_and_restart`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -86,3 +90,29 @@ The writer SHALL verify that a credential issued for a valid exact request canno
 #### Scenario: Upstream cannot enforce the scope
 - **WHEN** the upstream JWT or certificate mechanism cannot restrict the credential to the requested lease and operation
 - **THEN** no credential is issued
+
+### Requirement: Standalone autoTopUp is sent once and read back
+A standalone `autoTopUp` change (`POST`/`PATCH /v2/deployment-settings`) SHALL be sent only by the writer under a one-send claim, only within an approved top-up policy and the verified cap, and its outcome SHALL be established by reading the boolean setting back, never by resending.
+
+**Fail-first test:** `test_auto_top_up_setting_sends_once_with_read_back`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Lost reply on the settings change
+- **WHEN** the settings `PATCH` is sent and its reply is lost
+- **THEN** zero further settings requests are sent, the outcome is `PENDING`, and it is resolved by reading the setting back
+
+#### Scenario: Top-up enabled outside the policy
+- **WHEN** a caller asks to enable `autoTopUp` for a deployment with no approved top-up policy
+- **THEN** zero settings requests are sent
+
+### Requirement: Wallet probes mint no shell credential
+Resolving the account or wallet address, or any other internal probe, SHALL use a read endpoint and SHALL NOT mint a JWT with `scope=["shell"]` or any wallet-wide provider credential.
+
+**Fail-first test:** `test_wallet_probe_mints_no_shell_jwt`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Account address lookup
+- **WHEN** the writer or an adapter resolves the wallet's account address
+- **THEN** zero calls are made to `POST /v1/create-jwt-token`
+
+#### Scenario: Probe asks for a shell scope
+- **WHEN** any code path requests a JWT with `scope=["shell"]` without an exact lease scope
+- **THEN** none is issued

@@ -56,3 +56,16 @@ Each paid write SHALL proceed only when the spend cap and any applicable runtime
 #### Scenario: Cap stops being enforced after preflight
 - **WHEN** the spend cap verified at preflight is no longer enforced at the time of the paid write
 - **THEN** the writer refuses before spending and the independent drain keeps running
+
+### Requirement: Credential binding rechecked on every paid write
+On every paid write (create, lease, update, deposit, top-up setting and close), not only the first, the writer SHALL re-resolve the key's `(project_uuid, wallet, non_trial)` at dispatch and SHALL send nothing if any of them differs from the bound values.
+
+**Fail-first test:** `test_every_paid_write_rechecks_project_wallet_and_non_trial`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Key rebound after the first write
+- **WHEN** after a successful first write the key resolves to a different project UUID or wallet
+- **THEN** the next paid write sends nothing and an alert is raised
+
+#### Scenario: Account becomes trial
+- **WHEN** the account resolves as trial at dispatch of a later paid write
+- **THEN** the writer sends nothing

@@ -57,7 +57,7 @@ The writer SHALL atomically persist and consume one durable ticket for each crea
 - **THEN** the writer sends nothing and records the ticket as expired or fenced
 
 ### Requirement: Pending is an outcome
-The writer SHALL treat a lost reply, transport timeout or EOF, malformed response (including a malformed 200) or ambiguous 429/5xx on a mutating request as spent and `PENDING`, SHALL NOT retry it, and SHALL resolve it only by authenticated attribution of that exact request to finalized chain identity or authoritative proof that it cannot land. SDL, group or time matches SHALL be used for discovery only. An independent drain SHALL alert until no effect is proven or the exact deployment is closed, and SHALL NOT clear a pending item on a 404 or ticket expiry alone.
+The writer SHALL treat a lost reply, transport timeout or EOF, malformed response (including a malformed 200), 429, 5xx or any other non-2xx response (including 400, 404, 408 and 422) on a sent mutating request as spent and `PENDING`, unless authoritative evidence shows the request was rejected before anything was broadcast,, SHALL NOT retry it, and SHALL resolve it only by authenticated attribution of that exact request to finalized chain identity or authoritative proof that it cannot land. SDL, group or time matches without the ticket's on-chain token SHALL be used for discovery only. An independent drain SHALL alert until no effect is proven or the exact deployment is closed, and SHALL NOT clear a pending item on a 404 or ticket expiry alone.
 
 **Fail-first test:** `test_ambiguous_mutation_stays_pending_without_retry`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -80,14 +80,23 @@ The writer SHALL treat a lost reply, transport timeout or EOF, malformed respons
 - **WHEN** a create or lease POST returns 429
 - **THEN** zero retries are sent and the outcome is `PENDING`
 
+#### Scenario: Post-commit 4xx
+- **WHEN** a create, lease, update or deposit is committed on chain but the reply is 400, 404, 408 or 422 (for example because Console's read-back or `sendManifest` failed after the commit)
+- **THEN** zero retries are sent and the outcome is `PENDING`
+
 #### Scenario: Ambiguous lease POST
 - **WHEN** a lease POST returns an ambiguous response
 - **THEN** zero lease retries are sent and the lease outcome is `PENDING`
 
-#### Scenario: Late chain inclusion
-- **WHEN** a create that was recorded `PENDING` is later found included on chain
-- **THEN** the deployment is marked `cleanup_only`, an exact close is submitted under its attributed create
+#### Scenario: Late chain inclusion with the ticket token
+- **WHEN** a create that was recorded `PENDING` is later found as a finalized create by the bound owner, above the ticket's `pre_send_height`, whose on-chain groups carry this ticket's token
+- **THEN** that is exact attribution: the deployment is marked `cleanup_only` and an exact close is submitted under that attribution
 - **AND** zero lease POSTs are sent for it
+
+#### Scenario: Late chain inclusion found only by SDL, group or time
+- **WHEN** a pending create's possible deployment is found only by an SDL, group or time match, without this ticket's token
+- **THEN** zero closes are sent under the ticket's authority
+- **AND** the item stays `PENDING` and alerting until a signed exact retirement grant names that DSEQ or no effect is proven
 
 #### Scenario: Drain refuses to clear on 404 or expiry
 - **WHEN** the drain sees a 404 for a pending deployment, or the ticket deadline expires
@@ -132,7 +141,7 @@ Every writer SHALL enforce the fence and deadline in the actual transport it use
 - **THEN** zero HTTP request bytes are sent and the ticket is recorded as fenced
 
 ### Requirement: A create success binds only its exact finalized transaction
-A create reply that is well formed and reports success SHALL bind a deployment only when it is attributed to the exact finalized transaction of this ticket's request. A success whose finalized transaction is a different one, including another create for the same SDL, SHALL bind nothing, and the ticket SHALL stay `PENDING` with its alert.
+Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment` server-side, so the client has no transaction hash or request ID of its own. Before sending a create, the writer SHALL therefore stamp a unique per-ticket token into the submitted SDL (in `groups[].name` and a manifest attribute) and record the chain height as the ticket's `pre_send_height`. A create SHALL be attributed to the ticket only when a finalized `MsgCreateDeployment` by the bound owner, at a height above `pre_send_height`, has on-chain groups carrying this ticket's token, and, where Console replied, its DSEQ matches the reply. Console's reply alone SHALL NOT attribute a create. A success whose finalized create lacks the token, including another create for the same SDL, SHALL bind nothing, and the ticket SHALL stay `PENDING` with its alert.
 
 **Fail-first test:** `test_create_success_binds_only_the_exact_finalized_transaction`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -142,6 +151,14 @@ A create reply that is well formed and reports success SHALL bind a deployment o
 - **AND** the ticket stays `PENDING` with its alert
 
 #### Scenario: Another create for the same SDL
-- **WHEN** a create returns a well-formed success pointing to a finalized create for the same SDL made by another request
+- **WHEN** a create returns a well-formed success pointing to a finalized create for the same SDL whose on-chain groups do not carry this ticket's token
 - **THEN** no deployment is bound, and zero lease and zero close requests are sent
 - **AND** the ticket stays `PENDING` with its alert
+
+#### Scenario: Console reply DSEQ without the token
+- **WHEN** Console replies with a DSEQ whose finalized groups do not carry this ticket's token, or whose create height is not above `pre_send_height`
+- **THEN** no deployment is bound and zero lease and zero close requests are sent
+
+#### Scenario: Token stamped before send
+- **WHEN** the writer sends a create
+- **THEN** the submitted SDL carries the ticket's token and `pre_send_height` was durably recorded before the first request byte
