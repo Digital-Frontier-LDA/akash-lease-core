@@ -5,7 +5,7 @@
 - [ ] 0.1 Remove create/lease retries in latitude-api-adapter (Digital-Frontier-LDA/latitude-api-adapter#637)
 - [ ] 0.2 Remove wallet-wide close from strategy CLI and CI (Borduas-Holdings/strategy#18)
 - [ ] 0.3 Make the inference-benchmark sweep report-only and remove the key from argv (Digital-Frontier-LDA/inference-benchmark#169)
-- [ ] 0.4 Disable the console-air wallet-wide close script (tracked in this repository)
+- [ ] 0.4 Disable the console-air wallet-wide close script (Digital-Frontier-LDA/akash-lease-core#64; code in Digital-Frontier-LDA/console-air, whose issues are disabled)
 - [ ] 0.5 Stop the latitude-api-adapter reaper (`scripts/reap_akash_deployments.py`) from closing active deployments outside its local allowlist; make it report-only until it uses exact authority
 
 ## 1. Survey and contract
@@ -15,6 +15,7 @@
 - [ ] 1.3 Publish versioned request, status and proof schemas
 - [ ] 1.4 Publish shared negative conformance vectors for every scenario in this change
 - [ ] 1.5 Write ADRs 0002 to 0009, one per safety rule
+- [ ] 1.6 Before implementation, name each fail-first test's baseline (the concrete caller code path found in 1.1 and 1.2, or a harness in this repository that reproduces it) and record the 1.1 and 1.2 results in this change
 
 ## 1a. Fail-first tests (one per SHALL requirement, each written first and shown failing)
 
@@ -45,6 +46,7 @@
 - [ ] 1a.25 `test_wallet_probe_mints_no_shell_jwt`
 - [ ] 1a.26 `test_attribution_requires_exclusive_token_artifact_and_tx_reference` (includes a reply DSEQ without a usable `signTx` reference that conflicts with the token match: stays `PENDING`)
 - [ ] 1a.27 `test_retirement_grant_does_not_resolve_the_original_create`
+- [ ] 1a.28 `test_cap_lapse_disables_top_up_and_still_allows_close`
 
 Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-ticket SDL token and `pre_send_height` as its on-chain observable.
 
@@ -83,7 +85,7 @@ Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-t
 ## 5. Qualification
 
 - [ ] 5.1 Run pinned `akt v1.1.2` against a fake endpoint with no live credentials: count requests after commit-then-lost-response and DELETE 429/502; verify capped pagination refuses
-- [ ] 5.2 Prove credential isolation, spend limits, protected-DSEQ refusal and three-source finality with the writer
+- [ ] 5.2 Prove credential isolation, spend limits, protected-DSEQ refusal and three-source finality with the writer, using sources in separate failure domains (distinct hosts, node IDs, operators and backends, as defined in `akash-closure-proof`)
 - [ ] 5.3 Bounded authorized qualification per migrated writer
 
 ## 6. Migration and retirement

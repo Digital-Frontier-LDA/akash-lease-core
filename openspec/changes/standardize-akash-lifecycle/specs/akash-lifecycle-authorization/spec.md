@@ -31,8 +31,8 @@ The writer SHALL atomically persist and consume one durable ticket for each crea
 **Fail-first test:** `test_claim_one_shot_create_and_lease_tickets`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Two callers race over one ticket
-- **WHEN** two callers submit the same run/attempt create concurrently
-- **THEN** exactly one acknowledged winner sends exactly one create
+- **WHEN** two callers submit the same run/attempt create concurrently for a ticket that is unclaimed and valid
+- **THEN** exactly one acknowledged winner passes the dispatch checks and sends exactly one create
 - **AND** the other caller receives the existing ticket outcome and sends nothing
 
 #### Scenario: Restart after claim
@@ -57,7 +57,7 @@ The writer SHALL atomically persist and consume one durable ticket for each crea
 - **THEN** the writer sends nothing and records the ticket as expired or fenced
 
 ### Requirement: Pending is an outcome
-The writer SHALL treat a lost reply, transport timeout or EOF, malformed response (including a malformed 200), 429, 5xx or any other non-2xx response (including 400, 404, 408 and 422) on a sent mutating request as spent and `PENDING`, unless authoritative evidence shows the request was rejected before anything was broadcast,, SHALL NOT retry it, and SHALL resolve it only by authenticated attribution of that exact request to finalized chain identity or authoritative proof that it cannot land. SDL, group or time matches without the ticket's on-chain token SHALL be used for discovery only. An independent drain SHALL alert until no effect is proven or the exact deployment is closed, and SHALL NOT clear a pending item on a 404 or ticket expiry alone.
+The writer SHALL treat a lost reply, transport timeout or EOF, malformed response (including a malformed 200), 429, 5xx or any other non-2xx response (including 400, 404, 408 and 422) on a sent mutating request as spent and `PENDING`, unless authoritative evidence shows the request was rejected before anything was broadcast, SHALL NOT retry it, and SHALL resolve it only by authenticated attribution of that exact request to finalized chain identity or authoritative proof that it cannot land. SDL, group or time matches without the ticket's on-chain token SHALL be used for discovery only. An independent drain SHALL alert until no effect is proven (the request is proven unsent or authoritatively proven unable to land) or three-source closure of the exact deployment is proven as defined in `akash-closure-proof`; a single-source close report SHALL NOT clear it. For a mutation that creates no deployment (lease, update, deposit, top-up setting), the item SHALL clear once that exact request is attributed to finalized chain state or proven unable to land. The drain SHALL NOT clear a pending item on a 404 or ticket expiry alone.
 
 **Fail-first test:** `test_ambiguous_mutation_stays_pending_without_retry`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -91,9 +91,14 @@ The writer SHALL treat a lost reply, transport timeout or EOF, malformed respons
 - **THEN** zero lease retries are sent and the lease outcome is `PENDING`
 
 #### Scenario: Late chain inclusion with the ticket token
-- **WHEN** a create that was recorded `PENDING` is later found as a finalized create by the bound owner, above the ticket's `pre_send_height`, whose on-chain groups carry this ticket's token
-- **THEN** that is exact attribution: the deployment is marked `cleanup_only` and an exact close is submitted under that attribution
+- **WHEN** a create that was recorded `PENDING` is later attributed under the rules of "A create success binds only its exact finalized transaction" (including, where the reply contained a DSEQ, that DSEQ matching)
+- **THEN** the deployment is marked `cleanup_only`
+- **AND** if it is not in the protected set, an exact close is submitted under that attribution; otherwise zero DELETEs are sent, the refusal is recorded and the alert stays active
 - **AND** zero lease POSTs are sent for it
+
+#### Scenario: Late token match conflicts with the reply DSEQ
+- **WHEN** Console's reply contained DSEQ X and a later finalized create carrying the token has DSEQ Y
+- **THEN** zero closes are sent under the ticket's authority and the ticket stays `PENDING` with its alert
 
 #### Scenario: Late chain inclusion found only by SDL, group or time
 - **WHEN** a pending create's possible deployment is found only by an SDL, group or time match, without this ticket's token
@@ -109,7 +114,7 @@ The writer SHALL treat a lost reply, transport timeout or EOF, malformed respons
 
 #### Scenario: Drain refuses to clear on 404 or expiry
 - **WHEN** the drain sees a 404 for a pending deployment, or the ticket deadline expires
-- **THEN** the item stays pending and alerting until it is proven unsent or three-source closure is proven
+- **THEN** the item stays pending and alerting until it is proven unsent, authoritatively proven unable to land, or three-source closure of its attributed deployment is proven
 
 ### Requirement: Exact bid and lease authority
 Before leasing, the writer SHALL bind the exact bid ID (owner, DSEQ, GSEQ, OSEQ, provider and BSEQ), price and denomination, SHALL enforce the approved price limit and the vetted-provider allowlist, and SHALL operate with auto-lease disabled. Auto-lease being disabled on the deployed service SHALL be verified by an observable check before the first paid create.
@@ -153,7 +158,7 @@ Every writer SHALL enforce the fence and deadline in the actual transport it use
 Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment` server-side. Token presence, owner and height alone can match a different finalized create, so attribution SHALL use the strongest evidence available:
 
 - **Synchronous reply.** When Console's synchronous response supplies the signed transaction reference (from `signTx`), the writer SHALL record it and SHALL attribute the create only to the finalized transaction with that exact reference, whose `MsgCreateDeployment` carries this ticket's token on the bound chain, wallet and project and matches the reply's DSEQ.
-- **Lost or reference-less reply.** Before sending, the writer SHALL mint an exclusive, non-reusable writer token for the ticket, durably record it with `pre_send_height` and the exact submitted artifact (the SDL bytes and their hash), and stamp it into the SDL (`groups[].name` and a manifest attribute). A create SHALL then be attributed only when exactly one finalized `MsgCreateDeployment` on the bound chain, by the bound wallet for the bound project, above `pre_send_height`, carries the token, matches the recorded artifact, and has a complete group census whose every group matches the submitted groups. When the reply returned a DSEQ without a usable `signTx` reference, that DSEQ SHALL equal the matched create's DSEQ; if it conflicts, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert.
+- **Lost or reference-less reply.** Before sending, the writer SHALL mint an exclusive, non-reusable writer token for the ticket, durably record it with `pre_send_height` and the exact submitted artifact (the SDL bytes and their hash), and stamp it into the SDL as the placement profile name under `profiles.placement`, which Akash carries into the on-chain group name. The writer SHALL verify on the finalized create that every group name carries the token; if it does not, the create is not attributable and stays `PENDING`. A create SHALL then be attributed only when exactly one finalized `MsgCreateDeployment` on the bound chain, by the bound wallet for the bound project, above `pre_send_height`, carries the token, matches the recorded artifact, and has a complete group census whose every group matches the submitted groups. When the reply returned a DSEQ without a usable `signTx` reference, that DSEQ SHALL equal the matched create's DSEQ; if it conflicts, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert.
 
 Console's reply alone SHALL NOT attribute a create. A token SHALL never be reissued or reused by any ticket. When more than one finalized create carries the token, or any part of the match is unproven, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert. A success whose finalized create lacks the token, including another create for the same SDL, SHALL bind nothing.
 

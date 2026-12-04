@@ -63,8 +63,8 @@ Close, in-place update, deposit and a standalone `autoTopUp` setting change SHAL
 **Fail-first test:** `test_close_update_deposit_send_once_across_callers_and_restart`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Concurrent requests
-- **WHEN** two callers submit the same close, update or deposit at the same time
-- **THEN** exactly one request is sent
+- **WHEN** two callers submit the same authorized close, update or deposit (it passes the authority and protected-set checks) at the same time, on an unclaimed claim
+- **THEN** exactly one request is sent; an unauthorized or protected request still sends zero
 
 #### Scenario: Commit then lost reply, resubmitted
 - **WHEN** a close, update or deposit is committed but its reply is lost, and the caller resubmits through the public entry point
@@ -92,13 +92,18 @@ The writer SHALL verify that a credential issued for a valid exact request canno
 - **THEN** no credential is issued
 
 ### Requirement: Standalone autoTopUp is sent once and read back
-A standalone `autoTopUp` change (`POST`/`PATCH /v2/deployment-settings`) SHALL be sent only by the writer under a one-send claim, only within an approved top-up policy and the verified cap, and its outcome SHALL be established by reading the boolean setting back, never by resending.
+A standalone `autoTopUp` change (`POST`/`PATCH /v2/deployment-settings`) SHALL be sent only by the writer under a one-send claim, only within an approved top-up policy and the verified cap. Disabling `autoTopUp` SHALL be allowed without an active policy or verified cap, under the same one-send claim and exact authority. A lost or ambiguous settings change SHALL stay `PENDING` and SHALL never be resent; it is resolved only by a read of the setting that is ordered after the request's final outcome (for example a read at a finalized height or settings revision after the request was processed), or by authoritative proof that the request cannot land. A read that may predate the request's outcome SHALL NOT resolve it.
 
 **Fail-first test:** `test_auto_top_up_setting_sends_once_with_read_back`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Lost reply on the settings change
 - **WHEN** the settings `PATCH` is sent and its reply is lost
-- **THEN** zero further settings requests are sent, the outcome is `PENDING`, and it is resolved by reading the setting back
+- **THEN** zero further settings requests are sent and the outcome stays `PENDING`
+- **AND** a read that may predate the request's outcome does not resolve it; only a read ordered after its final outcome, or proof it cannot land, does
+
+#### Scenario: Disable without an active policy
+- **WHEN** a top-up policy is revoked while `autoTopUp` is enabled on a deployment
+- **THEN** the writer may send one disable request under a one-send claim without a policy or verified cap
 
 #### Scenario: Top-up enabled outside the policy
 - **WHEN** a caller asks to enable `autoTopUp` for a deployment with no approved top-up policy

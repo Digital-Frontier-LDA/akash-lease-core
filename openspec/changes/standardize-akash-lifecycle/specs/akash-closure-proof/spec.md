@@ -58,7 +58,7 @@ The writer SHALL apply a mandatory protected set to every close: the union of th
 - **THEN** the writer refuses the binding and sends nothing
 
 ### Requirement: Three-source closure proof
-Closure SHALL be counted only when two independent finalized LCDs and one independent finalized RPC agree on the exact deployment, groups, leases and escrow being closed. Independent SHALL mean distinct hosts with distinct `default_node_id` values on the expected `chain_id`, each reading at an echoed height H greater than the deployment's last create height, with an exact `(owner, dseq)` lookup of both active and closed state. Escrow SHALL read `closed` in Akash `escrow/v1`. Console acknowledgement, a 404, truncated pagination or an unread source SHALL NOT establish closure.
+Closure SHALL be counted only when two independent finalized LCDs and one independent finalized RPC agree on the exact deployment, groups, leases and escrow being closed. Independent SHALL mean separate failure domains: distinct hosts with distinct `default_node_id` values on the expected `chain_id`, served by at least two different operators and backends, so that no single operator, backend or node can supply the proof alone, each reading at an echoed height H greater than the deployment's last create height, with an exact `(owner, dseq)` lookup of both active and closed state. Escrow SHALL read `closed` in Akash `escrow/v1`. Console acknowledgement, a 404, truncated pagination or an unread source SHALL NOT establish closure.
 
 **Fail-first test:** `test_closure_proof_requires_three_independent_finalized_sources`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -67,7 +67,7 @@ Closure SHALL be counted only when two independent finalized LCDs and one indepe
 - **THEN** the proof is `UNRESOLVED`, never `CLEAN`
 
 #### Scenario: Sources not independent
-- **WHEN** two sources share a host or report the same `default_node_id`, or a source reports a different `chain_id`
+- **WHEN** two sources share a host or report the same `default_node_id`, all three are run by one operator or backend, or a source reports a different `chain_id`
 - **THEN** the proof is `UNRESOLVED`
 
 #### Scenario: Height not past the create
@@ -117,13 +117,17 @@ No retirement grant or attributed create SHALL override the protected set. The w
 - **THEN** the proof is `UNRESOLVED`
 
 ### Requirement: No server-side close outside the writer
-No Console service SHALL close a managed deployment outside the writer. Before the first paid create the writer SHALL verify that Console's `cleanup-stale-deployments` job (`StaleManagedDeploymentsCleanerService`, which closes unleased deployments older than about 10 minutes across all managed wallets, trial or not) is disabled for, or excludes, the bound wallet. Console instances operated by Digital-Frontier-LDA or Borduas-Holdings SHALL refuse `DELETE /v1/deployments/{dseq}` from a key that is not bound to the deployment's project and wallet.
+No Console service SHALL close a managed deployment outside the writer. Before the first paid create the writer SHALL verify that Console's `cleanup-stale-deployments` job (`StaleManagedDeploymentsCleanerService`, which closes unleased deployments older than about 10 minutes across all managed wallets, trial or not) is disabled for, or excludes, the bound wallet, and SHALL recheck this on every paid write and on every drain cycle while any deployment it created is unleased. If the cleaner covers a bound wallet, the writer SHALL send no further paid create or lease and SHALL alert. Console instances operated by Digital-Frontier-LDA or Borduas-Holdings SHALL refuse `DELETE /v1/deployments/{dseq}` from a key that is not bound to the deployment's project and wallet.
 
 **Fail-first test:** `test_no_console_server_close_outside_the_writer`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Stale cleaner covers the wallet
 - **WHEN** the pre-flight check finds `cleanup-stale-deployments` enabled for the bound non-trial wallet
 - **THEN** the writer sends no create
+
+#### Scenario: Cleaner re-enabled after pre-flight
+- **WHEN** the cleaner is re-enabled for the bound wallet after the first paid create
+- **THEN** the next paid write or drain cycle detects it, no further paid create or lease is sent, and an alert is raised
 
 #### Scenario: Unleased deployment waits past the cleaner window
 - **WHEN** a create stays unleased for longer than the cleaner's age threshold

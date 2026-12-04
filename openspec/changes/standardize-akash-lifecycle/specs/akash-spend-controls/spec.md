@@ -3,12 +3,12 @@
 ## ADDED Requirements
 
 ### Requirement: Verified spend cap before first paid write
-The writer SHALL verify deployed project write permissions, wallet binding, a non-trial account and a server-enforced spend cap before the first paid write. Console funding, a caller-supplied deposit or a raw `deploy_credit` value alone SHALL NOT establish the cap.
+The writer SHALL verify deployed project write permissions, wallet binding, a non-trial account and an enforced spend cap before the first paid write. A cap qualifies only if it is enforced outside the caller: (a) an on-chain `DepositAuthorization` `spend_limit` granted to the writer's signer, read from finalized chain state on the bound chain; or (b) a Console project spend limit, only once Console is confirmed to enforce it server-side and it is read back from Console for the bound project. Until (b) is confirmed, only (a) qualifies. Console funding, a caller-supplied deposit or a raw `deploy_credit` value alone SHALL NOT establish the cap.
 
 **Fail-first test:** `test_first_paid_write_requires_verified_cap_permissions_and_binding`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Auto-funding with no verified cap
-- **WHEN** a create is submitted for a project whose server-enforced spend cap has not been verified
+- **WHEN** a create is submitted for a project with no qualifying cap verified from its authoritative source
 - **THEN** the writer sends no create
 
 #### Scenario: Permissions or wallet binding not verified
@@ -45,7 +45,9 @@ The writer SHALL apply short-workload runtime limits only to workloads approved 
 - **THEN** the writer rejects the request and sends nothing
 
 ### Requirement: Paid writes need live verified enforcement
-Each paid write SHALL proceed only when the spend cap and any applicable runtime limit are verified enforced by the deployed revision at the time of the write; otherwise the writer SHALL refuse before spending and keep the independent drain. A successful dry run SHALL NOT count as enforcement.
+Each paid write SHALL proceed only when the spend cap and any applicable runtime limit are verified enforced by the deployed revision at the time of the write; otherwise the writer SHALL refuse before spending and keep the independent drain. A successful dry run SHALL NOT count as enforcement. A close that ends spending and disabling `autoTopUp` SHALL NOT be gated by spend-cap or runtime enforcement; they keep the exact-authority, project and wallet binding and protected-set checks and still go through the writer. When the writer finds the cap no longer enforced, it SHALL disable `autoTopUp` on every deployment for which it enabled it, each under a one-send claim, and SHALL alert.
+
+**Additional fail-first test:** `test_cap_lapse_disables_top_up_and_still_allows_close`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 **Fail-first test:** `test_paid_write_requires_live_verified_enforcement`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
@@ -56,6 +58,14 @@ Each paid write SHALL proceed only when the spend cap and any applicable runtime
 #### Scenario: Cap stops being enforced after preflight
 - **WHEN** the spend cap verified at preflight is no longer enforced at the time of the paid write
 - **THEN** the writer refuses before spending and the independent drain keeps running
+
+#### Scenario: Close still allowed when the cap lapses
+- **WHEN** the cap is not enforced and the drain asks to close an attributed, unprotected deployment
+- **THEN** the writer sends the exact close after the authority, binding and protected-set checks
+
+#### Scenario: Enabled autoTopUp when the cap lapses
+- **WHEN** the writer finds the cap no longer enforced while `autoTopUp` is enabled on deployments it manages
+- **THEN** it sends one disable request per deployment under a one-send claim and raises an alert
 
 ### Requirement: Credential binding rechecked on every paid write
 On every paid write (create, lease, update, deposit, top-up setting and close), not only the first, the writer SHALL re-resolve the key's `(project_uuid, wallet, non_trial)` at dispatch and SHALL send nothing if any of them differs from the bound values.
