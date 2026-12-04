@@ -61,6 +61,8 @@ The writer SHALL treat a lost reply, transport timeout or EOF, malformed respons
 
 **Fail-first test:** `test_ambiguous_mutation_stays_pending_without_retry`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
+**Additional fail-first test:** `test_retirement_grant_does_not_resolve_the_original_create`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
 #### Scenario: Committed create returns 502
 - **WHEN** a create POST is committed on chain but the reply is a 502
 - **AND** a sibling deployment matches the same SDL hash
@@ -96,7 +98,14 @@ The writer SHALL treat a lost reply, transport timeout or EOF, malformed respons
 #### Scenario: Late chain inclusion found only by SDL, group or time
 - **WHEN** a pending create's possible deployment is found only by an SDL, group or time match, without this ticket's token
 - **THEN** zero closes are sent under the ticket's authority
-- **AND** the item stays `PENDING` and alerting until a signed exact retirement grant names that DSEQ or no effect is proven
+- **AND** a signed exact retirement grant naming that DSEQ MAY authorize cleanup of that DSEQ only; it SHALL NOT resolve the original create
+- **AND** the original create stays `PENDING` and alerting until it is attributed and its closure is proven, or no effect is proven
+
+#### Scenario: Candidate closed under a grant while the original create is unresolved
+- **WHEN** a signed exact retirement grant names a candidate DSEQ and the writer closes it with three-source closure proven
+- **AND** the original create has neither been attributed to that DSEQ nor been proven to have had no effect
+- **THEN** the original create stays `PENDING` and its alert stays active
+- **AND** the drain keeps looking for the original create's deployment
 
 #### Scenario: Drain refuses to clear on 404 or expiry
 - **WHEN** the drain sees a 404 for a pending deployment, or the ticket deadline expires
@@ -141,9 +150,16 @@ Every writer SHALL enforce the fence and deadline in the actual transport it use
 - **THEN** zero HTTP request bytes are sent and the ticket is recorded as fenced
 
 ### Requirement: A create success binds only its exact finalized transaction
-Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment` server-side, so the client has no transaction hash or request ID of its own. Before sending a create, the writer SHALL therefore stamp a unique per-ticket token into the submitted SDL (in `groups[].name` and a manifest attribute) and record the chain height as the ticket's `pre_send_height`. A create SHALL be attributed to the ticket only when a finalized `MsgCreateDeployment` by the bound owner, at a height above `pre_send_height`, has on-chain groups carrying this ticket's token, and, where Console replied, its DSEQ matches the reply. Console's reply alone SHALL NOT attribute a create. A success whose finalized create lacks the token, including another create for the same SDL, SHALL bind nothing, and the ticket SHALL stay `PENDING` with its alert.
+Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment` server-side. Token presence, owner and height alone can match a different finalized create, so attribution SHALL use the strongest evidence available:
+
+- **Synchronous reply.** When Console's synchronous response supplies the signed transaction reference (from `signTx`), the writer SHALL record it and SHALL attribute the create only to the finalized transaction with that exact reference, whose `MsgCreateDeployment` carries this ticket's token on the bound chain, wallet and project and matches the reply's DSEQ.
+- **Lost or reference-less reply.** Before sending, the writer SHALL mint an exclusive, non-reusable writer token for the ticket, durably record it with `pre_send_height` and the exact submitted artifact (the SDL bytes and their hash), and stamp it into the SDL (`groups[].name` and a manifest attribute). A create SHALL then be attributed only when exactly one finalized `MsgCreateDeployment` on the bound chain, by the bound wallet for the bound project, above `pre_send_height`, carries the token, matches the recorded artifact, and has a complete group census whose every group matches the submitted groups.
+
+Console's reply alone SHALL NOT attribute a create. A token SHALL never be reissued or reused by any ticket. When more than one finalized create carries the token, or any part of the match is unproven, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert. A success whose finalized create lacks the token, including another create for the same SDL, SHALL bind nothing.
 
 **Fail-first test:** `test_create_success_binds_only_the_exact_finalized_transaction`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+**Additional fail-first test:** `test_attribution_requires_exclusive_token_artifact_and_tx_reference`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Wrong finalized transaction
 - **WHEN** a create returns a well-formed success whose finalized transaction is not this ticket's transaction
@@ -159,6 +175,23 @@ Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment
 - **WHEN** Console replies with a DSEQ whose finalized groups do not carry this ticket's token, or whose create height is not above `pre_send_height`
 - **THEN** no deployment is bound and zero lease and zero close requests are sent
 
+#### Scenario: Another finalized create carries the same token
+- **WHEN** two finalized creates carry this ticket's token, or one carries it but does not match the recorded artifact or the complete group census
+- **THEN** no deployment is bound, and zero lease and zero close requests are sent
+- **AND** the ticket stays `PENDING` with its alert
+
+#### Scenario: Transaction reference present but different
+- **WHEN** Console's synchronous response supplies a signed transaction reference and the finalized create carrying the token has a different reference
+- **THEN** no deployment is bound and the ticket stays `PENDING` with its alert
+
+#### Scenario: Token matched on another chain, wallet or project
+- **WHEN** a finalized create carrying the token is found on a chain, wallet or project other than the bound ones
+- **THEN** no deployment is bound and the ticket stays `PENDING` with its alert
+
+#### Scenario: Token reuse refused
+- **WHEN** any ticket would be issued a token that was already issued
+- **THEN** the writer refuses to mint it and sends nothing
+
 #### Scenario: Token stamped before send
 - **WHEN** the writer sends a create
-- **THEN** the submitted SDL carries the ticket's token and `pre_send_height` was durably recorded before the first request byte
+- **THEN** the submitted SDL carries the ticket's token, and the token, `pre_send_height` and the exact submitted artifact were durably recorded before the first request byte

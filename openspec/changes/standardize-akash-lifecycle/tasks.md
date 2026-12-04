@@ -43,6 +43,8 @@
 - [ ] 1a.23 `test_every_paid_write_rechecks_project_wallet_and_non_trial`
 - [ ] 1a.24 `test_auto_top_up_setting_sends_once_with_read_back`
 - [ ] 1a.25 `test_wallet_probe_mints_no_shell_jwt`
+- [ ] 1a.26 `test_attribution_requires_exclusive_token_artifact_and_tx_reference`
+- [ ] 1a.27 `test_retirement_grant_does_not_resolve_the_original_create`
 
 Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-ticket SDL token and `pre_send_height` as its on-chain observable.
 
@@ -52,7 +54,8 @@ Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-t
 - [ ] 2.2 Durable one-shot create and lease tickets with fence and deadline
 - [ ] 2.3 Typed outcomes with `PENDING` and an independent drain with alerting
 - [ ] 2.4 Exact bid ID binding (including BSEQ), approved price limit and vetted-provider allowlist, with auto-lease observably disabled
-- [ ] 2.5 Per-ticket SDL token and `pre_send_height` recorded before every create; attribution only by token on a finalized create above that height
+- [ ] 2.5 Exclusive, non-reusable per-ticket token, `pre_send_height` and the exact submitted artifact recorded before every create; attribution by Console's signed transaction reference when the reply supplies it, otherwise only by exactly one finalized create on the bound chain, wallet and project carrying the token, matching the artifact and the complete group census
+- [ ] 2.6 A retirement grant authorizes cleanup of its named DSEQ only; the original pending create stays pending until attributed and closure-proven, or no effect is proven
 
 ## 3. Closure proof (`akash-closure-proof`)
 
