@@ -52,3 +52,37 @@ Deposits (`POST /v1/deposit-deployment`) and automatic top-up (`autoTopUp`) SHAL
 #### Scenario: Ambiguous deposit response
 - **WHEN** a deposit returns 429, 5xx or no response
 - **THEN** zero retries are sent and the outcome is `PENDING`
+
+### Requirement: Durable one-send claim for close, update and deposit
+Close, in-place update and deposit SHALL each use a durable one-send claim, like create and lease, so that concurrent requests and a restart send at most one request for the same operation. Tests SHALL inject commit-then-lost-reply and resubmit through the public entry point, not only check the HTTP retry loop.
+
+**Fail-first test:** `test_close_update_deposit_send_once_across_callers_and_restart`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Concurrent requests
+- **WHEN** two callers submit the same close, update or deposit at the same time
+- **THEN** exactly one request is sent
+
+#### Scenario: Commit then lost reply, resubmitted
+- **WHEN** a close, update or deposit is committed but its reply is lost, and the caller resubmits through the public entry point
+- **THEN** zero further requests are sent and the outcome is `PENDING`
+
+#### Scenario: Restart then resubmit
+- **WHEN** the writer restarts after the claim and the operation is resubmitted
+- **THEN** zero further requests are sent
+
+### Requirement: Issued credentials enforce the requested scope
+The writer SHALL verify that a credential issued for a valid exact request cannot reach another lease or an unapproved operation, and SHALL refuse issuance when the upstream credential cannot enforce the requested scope.
+
+**Fail-first test:** `test_issued_credential_cannot_reach_other_leases_or_operations`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Valid credential used against another lease
+- **WHEN** a credential issued for one exact lease is presented to another lease on the same wallet
+- **THEN** the access is refused
+
+#### Scenario: Valid credential used for an unapproved operation
+- **WHEN** a credential issued for an approved operation is used for `lease-shell` or `send-manifest` that was not approved
+- **THEN** the access is refused
+
+#### Scenario: Upstream cannot enforce the scope
+- **WHEN** the upstream JWT or certificate mechanism cannot restrict the credential to the requested lease and operation
+- **THEN** no credential is issued

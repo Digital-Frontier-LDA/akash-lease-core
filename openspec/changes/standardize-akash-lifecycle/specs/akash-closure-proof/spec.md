@@ -81,3 +81,37 @@ Closure SHALL be counted only when two independent finalized LCDs and one indepe
 #### Scenario: All three sources agree
 - **WHEN** two independent finalized LCDs and one independent finalized RPC report the exact deployment, groups and leases closed and `escrow/v1` reports `closed`
 - **THEN** the proof is `CLEAN`
+
+### Requirement: Grants never override protection
+No retirement grant or attributed create SHALL override the protected set. The writer SHALL establish protected-family membership from the authoritative deployment record, not from caller input, and SHALL refuse the close if it cannot establish membership.
+
+**Fail-first test:** `test_grant_never_overrides_protected_families`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: flynn family with a valid exact grant
+- **WHEN** a close for a `flynn-*` deployment carries a valid exact grant naming it
+- **THEN** zero DELETEs are sent
+
+#### Scenario: fleet family with a valid exact grant
+- **WHEN** a close for a `fleet-*` deployment carries a valid exact grant naming it
+- **THEN** zero DELETEs are sent
+
+#### Scenario: Family membership cannot be established
+- **WHEN** the writer cannot read the authoritative deployment record needed to decide family membership
+- **THEN** zero DELETEs are sent and the refusal is recorded
+
+### Requirement: Closure proof needs a complete identity-bound census
+`CLEAN` SHALL require, from every source at one common finalized height, a complete census bound to the exact deployment identity: every group and lease created for that deployment, each read closed, and the escrow account of that exact deployment read `closed`. Agreement on a subset SHALL NOT establish closure.
+
+**Fail-first test:** `test_closure_proof_requires_complete_identity_bound_census`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Closed subset with a missing group or lease
+- **WHEN** three sources agree that the groups and leases they return are closed, but a group or lease created for the deployment is missing from the result
+- **THEN** the proof is `UNRESOLVED`
+
+#### Scenario: Closed escrow of another deployment
+- **WHEN** the escrow record read closed belongs to a different deployment than the one being proven
+- **THEN** the proof is `UNRESOLVED`
+
+#### Scenario: No common finalized height
+- **WHEN** the sources' reads are not all at one common finalized height
+- **THEN** the proof is `UNRESOLVED`

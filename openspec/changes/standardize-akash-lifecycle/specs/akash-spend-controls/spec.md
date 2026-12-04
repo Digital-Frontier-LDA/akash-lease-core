@@ -43,3 +43,16 @@ The writer SHALL apply short-workload runtime limits only to workloads approved 
 #### Scenario: Unapproved limit
 - **WHEN** a caller requests a runtime limit for a workload not approved for one
 - **THEN** the writer rejects the request and sends nothing
+
+### Requirement: Paid writes need live verified enforcement
+Each paid write SHALL proceed only when the spend cap and any applicable runtime limit are verified enforced by the deployed revision at the time of the write; otherwise the writer SHALL refuse before spending and keep the independent drain. A successful dry run SHALL NOT count as enforcement.
+
+**Fail-first test:** `test_paid_write_requires_live_verified_enforcement`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Enforcer passes dry run but is inactive when deployed
+- **WHEN** the short-workload enforcer reports success in dry run but is not active in the deployed revision
+- **THEN** the writer sends no paid write and the independent drain keeps tracking existing deployments
+
+#### Scenario: Cap stops being enforced after preflight
+- **WHEN** the spend cap verified at preflight is no longer enforced at the time of the paid write
+- **THEN** the writer refuses before spending and the independent drain keeps running

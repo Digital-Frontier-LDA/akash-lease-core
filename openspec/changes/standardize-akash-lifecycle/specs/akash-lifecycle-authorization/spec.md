@@ -117,3 +117,31 @@ Before leasing, the writer SHALL bind the exact bid ID (owner, DSEQ, GSEQ, OSEQ,
 #### Scenario: Auto-lease observed enabled
 - **WHEN** the pre-flight check observes that the deployed service would auto-lease a create
 - **THEN** the writer sends no create
+
+### Requirement: Dispatch fence holds at the transport
+Every writer SHALL enforce the fence and deadline in the actual transport it uses, so that no HTTP request byte leaves the process after the deadline has passed or the fence has been revoked, including when DNS resolution or the TLS handshake is slow. The test SHALL exercise the real transport, not a clock advanced before the send callback.
+
+**Fail-first test:** `test_dispatch_fence_holds_at_the_transport`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: DNS or TLS paused past the deadline
+- **WHEN** DNS resolution or the TLS handshake is held until after the ticket deadline expires
+- **THEN** zero HTTP request bytes are sent
+
+#### Scenario: Fence revoked during connect
+- **WHEN** the fence is revoked while the connection is being set up
+- **THEN** zero HTTP request bytes are sent and the ticket is recorded as fenced
+
+### Requirement: A create success binds only its exact finalized transaction
+A create reply that is well formed and reports success SHALL bind a deployment only when it is attributed to the exact finalized transaction of this ticket's request. A success whose finalized transaction is a different one, including another create for the same SDL, SHALL bind nothing, and the ticket SHALL stay `PENDING` with its alert.
+
+**Fail-first test:** `test_create_success_binds_only_the_exact_finalized_transaction`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
+
+#### Scenario: Wrong finalized transaction
+- **WHEN** a create returns a well-formed success whose finalized transaction is not this ticket's transaction
+- **THEN** no deployment is bound, and zero lease and zero close requests are sent
+- **AND** the ticket stays `PENDING` with its alert
+
+#### Scenario: Another create for the same SDL
+- **WHEN** a create returns a well-formed success pointing to a finalized create for the same SDL made by another request
+- **THEN** no deployment is bound, and zero lease and zero close requests are sent
+- **AND** the ticket stays `PENDING` with its alert

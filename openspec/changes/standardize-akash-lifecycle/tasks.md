@@ -32,6 +32,13 @@
 - [ ] 1a.12 `test_update_requires_exact_authority_and_sends_once`
 - [ ] 1a.13 `test_lease_access_credential_is_exact_scoped`
 - [ ] 1a.14 `test_deposit_and_top_up_are_writer_only_and_capped`
+- [ ] 1a.15 `test_dispatch_fence_holds_at_the_transport`
+- [ ] 1a.16 `test_create_success_binds_only_the_exact_finalized_transaction`
+- [ ] 1a.17 `test_grant_never_overrides_protected_families`
+- [ ] 1a.18 `test_closure_proof_requires_complete_identity_bound_census`
+- [ ] 1a.19 `test_close_update_deposit_send_once_across_callers_and_restart`
+- [ ] 1a.20 `test_issued_credential_cannot_reach_other_leases_or_operations`
+- [ ] 1a.21 `test_paid_write_requires_live_verified_enforcement`
 
 ## 2. Lifecycle authorization (`akash-lifecycle-authorization`)
 
