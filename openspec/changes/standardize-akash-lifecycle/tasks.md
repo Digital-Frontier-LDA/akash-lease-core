@@ -43,7 +43,7 @@
 - [ ] 1a.23 `test_every_paid_write_rechecks_project_wallet_and_non_trial`
 - [ ] 1a.24 `test_auto_top_up_setting_sends_once_with_read_back`
 - [ ] 1a.25 `test_wallet_probe_mints_no_shell_jwt`
-- [ ] 1a.26 `test_attribution_requires_exclusive_token_artifact_and_tx_reference`
+- [ ] 1a.26 `test_attribution_requires_exclusive_token_artifact_and_tx_reference` (includes a reply DSEQ without a usable `signTx` reference that conflicts with the token match: stays `PENDING`)
 - [ ] 1a.27 `test_retirement_grant_does_not_resolve_the_original_create`
 
 Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-ticket SDL token and `pre_send_height` as its on-chain observable.

@@ -153,7 +153,7 @@ Every writer SHALL enforce the fence and deadline in the actual transport it use
 Console (`POST /v1/deployments`) assigns the DSEQ and signs `MsgCreateDeployment` server-side. Token presence, owner and height alone can match a different finalized create, so attribution SHALL use the strongest evidence available:
 
 - **Synchronous reply.** When Console's synchronous response supplies the signed transaction reference (from `signTx`), the writer SHALL record it and SHALL attribute the create only to the finalized transaction with that exact reference, whose `MsgCreateDeployment` carries this ticket's token on the bound chain, wallet and project and matches the reply's DSEQ.
-- **Lost or reference-less reply.** Before sending, the writer SHALL mint an exclusive, non-reusable writer token for the ticket, durably record it with `pre_send_height` and the exact submitted artifact (the SDL bytes and their hash), and stamp it into the SDL (`groups[].name` and a manifest attribute). A create SHALL then be attributed only when exactly one finalized `MsgCreateDeployment` on the bound chain, by the bound wallet for the bound project, above `pre_send_height`, carries the token, matches the recorded artifact, and has a complete group census whose every group matches the submitted groups.
+- **Lost or reference-less reply.** Before sending, the writer SHALL mint an exclusive, non-reusable writer token for the ticket, durably record it with `pre_send_height` and the exact submitted artifact (the SDL bytes and their hash), and stamp it into the SDL (`groups[].name` and a manifest attribute). A create SHALL then be attributed only when exactly one finalized `MsgCreateDeployment` on the bound chain, by the bound wallet for the bound project, above `pre_send_height`, carries the token, matches the recorded artifact, and has a complete group census whose every group matches the submitted groups. When the reply returned a DSEQ without a usable `signTx` reference, that DSEQ SHALL equal the matched create's DSEQ; if it conflicts, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert.
 
 Console's reply alone SHALL NOT attribute a create. A token SHALL never be reissued or reused by any ticket. When more than one finalized create carries the token, or any part of the match is unproven, the writer SHALL bind nothing and the ticket SHALL stay `PENDING` with its alert. A success whose finalized create lacks the token, including another create for the same SDL, SHALL bind nothing.
 
@@ -183,6 +183,12 @@ Console's reply alone SHALL NOT attribute a create. A token SHALL never be reiss
 #### Scenario: Transaction reference present but different
 - **WHEN** Console's synchronous response supplies a signed transaction reference and the finalized create carrying the token has a different reference
 - **THEN** no deployment is bound and the ticket stays `PENDING` with its alert
+
+#### Scenario: Reply DSEQ conflicts with the token match
+- **WHEN** Console's reply returns a DSEQ but no usable `signTx` reference
+- **AND** exactly one finalized create carries the token and matches the artifact and group census, but under a different DSEQ
+- **THEN** no deployment is bound, and zero lease and zero close requests are sent
+- **AND** the ticket stays `PENDING` with its alert
 
 #### Scenario: Token matched on another chain, wallet or project
 - **WHEN** a finalized create carrying the token is found on a chain, wallet or project other than the bound ones
