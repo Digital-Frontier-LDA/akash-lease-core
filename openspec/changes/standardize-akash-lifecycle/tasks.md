@@ -5,7 +5,7 @@
 - [ ] 0.1 Remove create/lease retries in latitude-api-adapter (Digital-Frontier-LDA/latitude-api-adapter#637)
 - [ ] 0.2 Remove wallet-wide close from strategy CLI and CI (Borduas-Holdings/strategy#18)
 - [ ] 0.3 Make the inference-benchmark sweep report-only and remove the key from argv (Digital-Frontier-LDA/inference-benchmark#169)
-- [ ] 0.4 Disable the console-air wallet-wide close script (Digital-Frontier-LDA/akash-lease-core#64; code in Digital-Frontier-LDA/console-air, whose issues are disabled)
+- [ ] 0.4 Remove the console-air wallet-wide close script and every invocation of it, not just disable it, and confirm no remaining caller passes a key on argv (Digital-Frontier-LDA/akash-lease-core#64; code in Digital-Frontier-LDA/console-air, whose issues are disabled)
 - [ ] 0.5 Stop the latitude-api-adapter reaper (`scripts/reap_akash_deployments.py`) from closing active deployments outside its local allowlist; make it report-only until it uses exact authority
 
 ## 1. Survey and contract

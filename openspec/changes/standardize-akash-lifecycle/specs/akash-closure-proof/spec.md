@@ -100,13 +100,18 @@ No retirement grant or attributed create SHALL override the protected set. The w
 - **THEN** zero DELETEs are sent and the refusal is recorded
 
 ### Requirement: Closure proof needs a complete identity-bound census
-`CLEAN` SHALL require, from every source at one common finalized height, a complete census bound to the exact deployment identity: every group and lease created for that deployment, each read closed, and the escrow account of that exact deployment read `closed`. Agreement on a subset SHALL NOT establish closure.
+`CLEAN` SHALL require, from every source at one common finalized height, a complete census bound to the exact deployment identity: every group and lease created for that deployment, each read in a terminal state (`closed`, or for a lease `insufficient_funds` when its group and order also read closed, since the market keeper leaves such a lease in `insufficient_funds` after the deployment closes), and the escrow account of that exact deployment read `closed`. Agreement on a subset SHALL NOT establish closure.
 
 **Fail-first test:** `test_closure_proof_requires_complete_identity_bound_census`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Closed subset with a missing group or lease
 - **WHEN** three sources agree that the groups and leases they return are closed, but a group or lease created for the deployment is missing from the result
 - **THEN** the proof is `UNRESOLVED`
+
+#### Scenario: Lease ended for insufficient funds
+- **WHEN** a group closed for insufficient funds left its lease in `insufficient_funds`, its group and order read closed, and every other part of the census is closed
+- **THEN** that lease counts as terminal and the proof can be `CLEAN`
+- **AND** a lease in `insufficient_funds` whose group or order is not closed keeps the proof `UNRESOLVED`
 
 #### Scenario: Closed escrow of another deployment
 - **WHEN** the escrow record read closed belongs to a different deployment than the one being proven
