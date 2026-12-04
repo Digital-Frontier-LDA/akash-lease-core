@@ -92,14 +92,14 @@ The writer SHALL verify that a credential issued for a valid exact request canno
 - **THEN** no credential is issued
 
 ### Requirement: Standalone autoTopUp is sent once and read back
-A standalone `autoTopUp` change (`POST`/`PATCH /v2/deployment-settings`) SHALL be sent only by the writer under a one-send claim, only within an approved top-up policy and the verified cap. Disabling `autoTopUp` SHALL be allowed without an active policy or verified cap, under the same one-send claim and exact authority. A lost or ambiguous settings change SHALL stay `PENDING` and SHALL never be resent; it is resolved only by a read of the setting that is ordered after the request's final outcome (for example a read at a finalized height or settings revision after the request was processed), or by authoritative proof that the request cannot land. A read that may predate the request's outcome SHALL NOT resolve it.
+A standalone `autoTopUp` change (`POST`/`PATCH /v2/deployment-settings`) SHALL be sent only by the writer under a one-send claim, only within an approved top-up policy and the verified cap. Disabling `autoTopUp` SHALL be allowed without an active policy or verified cap, under the same one-send claim and exact authority. A lost or ambiguous settings change SHALL stay `PENDING` and SHALL never be resent; `/v2/deployment-settings` is an off-chain Console database write with no chain transaction, finalized height or settings revision, so it is resolved only by Console's authoritative record of that exact request's final outcome, or by authoritative proof that the request cannot land. A plain read of the setting that may predate the request's outcome SHALL NOT resolve it; without such a record the change stays `PENDING` with its alert, and if it could leave `autoTopUp` on while the cap is not enforced, the writer uses the exact-close path in `akash-spend-controls`.
 
 **Fail-first test:** `test_auto_top_up_setting_sends_once_with_read_back`. It is written first and SHALL fail against the current caller before the requirement is implemented, then pass.
 
 #### Scenario: Lost reply on the settings change
 - **WHEN** the settings `PATCH` is sent and its reply is lost
 - **THEN** zero further settings requests are sent and the outcome stays `PENDING`
-- **AND** a read that may predate the request's outcome does not resolve it; only a read ordered after its final outcome, or proof it cannot land, does
+- **AND** a read that may predate the request's outcome does not resolve it; only Console's authoritative record of that request's final outcome, or proof it cannot land, does
 
 #### Scenario: Disable without an active policy
 - **WHEN** a top-up policy is revoked while `autoTopUp` is enabled on a deployment

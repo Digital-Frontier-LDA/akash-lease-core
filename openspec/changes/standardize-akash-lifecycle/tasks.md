@@ -21,7 +21,7 @@
 
 - [ ] 1a.1 `test_authority_rejects_foreign_project_chain_wallet_and_never_falls_back`
 - [ ] 1a.2 `test_claim_one_shot_create_and_lease_tickets`
-- [ ] 1a.3 `test_ambiguous_mutation_stays_pending_without_retry`
+- [ ] 1a.3 `test_ambiguous_mutation_stays_pending_without_retry` (includes a pending lease that lands after its run was fenced: no clear, exact close)
 - [ ] 1a.4 `test_lease_binds_exact_bid_and_auto_lease_is_observably_off`
 - [ ] 1a.5 `test_close_requires_exact_fresh_authority_and_sends_once`
 - [ ] 1a.6 `test_protected_set_is_non_overridable`
@@ -36,7 +36,7 @@
 - [ ] 1a.15 `test_dispatch_fence_holds_at_the_transport`
 - [ ] 1a.16 `test_create_success_binds_only_the_exact_finalized_transaction`
 - [ ] 1a.17 `test_grant_never_overrides_protected_families`
-- [ ] 1a.18 `test_closure_proof_requires_complete_identity_bound_census`
+- [ ] 1a.18 `test_closure_proof_requires_complete_identity_bound_census` (includes a deployment ended for insufficient funds)
 - [ ] 1a.19 `test_close_update_deposit_send_once_across_callers_and_restart`
 - [ ] 1a.20 `test_issued_credential_cannot_reach_other_leases_or_operations`
 - [ ] 1a.21 `test_paid_write_requires_live_verified_enforcement`
