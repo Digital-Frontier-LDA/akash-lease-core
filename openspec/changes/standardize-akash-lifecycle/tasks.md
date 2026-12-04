@@ -46,7 +46,8 @@
 - [ ] 1a.25 `test_wallet_probe_mints_no_shell_jwt`
 - [ ] 1a.26 `test_attribution_requires_exclusive_token_artifact_and_tx_reference` (includes a reply DSEQ without a usable `signTx` reference that conflicts with the token match: stays `PENDING`)
 - [ ] 1a.27 `test_retirement_grant_does_not_resolve_the_original_create`
-- [ ] 1a.28 `test_cap_lapse_disables_top_up_and_still_allows_close`
+- [ ] 1a.28 `test_cap_lapse_disables_top_up_and_still_allows_close` (includes a read showing off while an earlier enable is unresolved)
+- [ ] 1a.29 `test_cumulative_ceiling_survives_grant_reload`
 
 Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-ticket SDL token and `pre_send_height` as its on-chain observable.
 
@@ -68,7 +69,7 @@ Notes: 1a.3 includes post-commit 400/404/408/422 responses. 1a.16 uses the per-t
 ## 4. Writer custody and spend controls
 
 - [ ] 4.1 Credential and egress isolation for the trusted writer (df-cicd)
-- [ ] 4.2 Verified server-enforced spend cap before first paid write
+- [ ] 4.2 Verified spend cap before first paid write, with the exact funding path and an approved cumulative ceiling that grant reloads cannot bypass
 - [ ] 4.3 Short-workload runtime limits only where approved, with a `dry_run` enforcer; none for production or long-lived pools
 
 ## 4a. Privileged surfaces (`akash-privileged-surfaces`)
